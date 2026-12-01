@@ -13,7 +13,7 @@
     "report": "npm run test:report && npm run report:publish"
   },
   "devDependencies": {
-    "cypress": "^13.7.0",
+    "cypress": "^15.21.2",
     "dotenv": "^16.6.1",
     "mochawesome": "^7.1.3",
     "mochawesome-merge": "^4.3.0",
