@@ -16,3 +16,4 @@ Cypress.on('fail', (error) => {
   Cypress.klazifyApi.logFailedRequests();
   throw Cypress.klazifyApi.appendFailedRequestDetails(error);
 });
+import './site';

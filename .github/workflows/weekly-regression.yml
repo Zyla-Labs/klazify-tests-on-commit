@@ -1,0 +1,108 @@
+# Regresión semanal de Klazify: API (cypress/e2e/*.cy.js) + sitio (cypress/e2e/site/*.cy.js).
+# Corre los lunes 13:30 UTC (10:30 Argentina) y a mano. Sube el reporte como artifact y postea
+# un mensaje padre en #klazify con pasaron / fallaron / sin probar.
+#
+# Es un workflow aparte del de deploy (run-tests-on-deploy.yml) y tiene su propio grupo de
+# concurrencia: no cancela ni espera a las corridas por deploy, y viceversa.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   KLAZIFY_API_KEY      — ya existe (lo usan los specs de la API)
+#   KLAZIFY_QA_EMAIL     — cuenta QA de klazify.com: plan free, email verificado
+#   KLAZIFY_QA_PASSWORD  — su contraseña
+#   SLACK_BOT_TOKEN      — bot token (xoxb) con chat:write; el bot tiene que estar en #klazify
+#
+# Sin KLAZIFY_QA_* los casos con cuenta quedan "sin probar". Sin SLACK_BOT_TOKEN el job falla
+# en el paso de Slack (para que no se pierda el aviso en silencio).
+
+name: Klazify — regresión semanal
+
+on:
+  # TEMPORAL: para probar la corrida antes del merge. Se saca antes de mergear.
+  push:
+    branches: [feat/weekly-site-regression]
+  schedule:
+    - cron: '30 13 * * 1'
+  workflow_dispatch:
+    inputs:
+      slack_channel:
+        description: Canal de Slack (ID). Por defecto #klazify.
+        required: false
+        default: 'C01JNH88D7D'
+
+concurrency:
+  group: klazify-weekly-regression-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Clean previous results
+        run: rm -rf cypress/results cypress/screenshots && mkdir -p cypress/results
+
+      - name: Run Cypress (API + sitio)
+        id: cypress
+        continue-on-error: true
+        env:
+          KLAZIFY_API_KEY: ${{ secrets.KLAZIFY_API_KEY }}
+          KLAZIFY_QA_EMAIL: ${{ secrets.KLAZIFY_QA_EMAIL }}
+          KLAZIFY_QA_PASSWORD: ${{ secrets.KLAZIFY_QA_PASSWORD }}
+        run: npm run test:weekly
+
+      - name: Merge Mochawesome reports
+        if: always()
+        run: |
+          if ls cypress/results/mochawesome*.json 1> /dev/null 2>&1; then
+            npm run report:merge
+            npx marge cypress/results/mochawesome-final.json -f index -o cypress/results/html \
+              --reportTitle "Klazify — regresión semanal" --reportPageTitle "Klazify — regresión semanal" --inline
+          fi
+
+      - name: Upload report artifact
+        id: artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: klazify-regression-${{ github.run_number }}
+          path: |
+            cypress/results/html
+            cypress/results/mochawesome-final.json
+            cypress/screenshots
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Summary + Slack
+        id: summary
+        if: always()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ github.event.inputs.slack_channel || 'C01JNH88D7D' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: node scripts/regression-summary.js cypress/results/mochawesome-final.json --slack
+
+      - name: Fail workflow if tests failed
+        if: always() && (steps.summary.outputs.failed != '0' || steps.summary.outputs.missing == 'true')
+        run: |
+          echo "Fallaron ${{ steps.summary.outputs.failed }} casos (sin resultados: ${{ steps.summary.outputs.missing }})."
+          exit 1
