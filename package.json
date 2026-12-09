@@ -6,11 +6,14 @@
     "test": "npm run cypress:run",
     "cypress:open": "cypress open",
     "cypress:run": "cypress run --browser chrome",
-    "test:report": "cypress run --browser chrome --reporter mochawesome --reporter-options reportDir=cypress/results,overwrite=false,html=true,json=true --spec \"cypress/e2e/**/*.cy.js\"",
+    "test:report": "cypress run --browser chrome --reporter mochawesome --reporter-options reportDir=cypress/results,overwrite=false,html=true,json=true --spec \"cypress/e2e/*.cy.js\"",
     "report:merge": "mochawesome-merge cypress/results/mochawesome*.json -o cypress/results/mochawesome-final.json",
     "report:html": "marge cypress/results/mochawesome-final.json -f index -o vercel-dist --reportTitle \"Klazify API Tests\" --reportPageTitle \"Klazify API — Cypress Report\" --inline",
     "report:publish": "npm run report:merge && npm run report:html",
-    "report": "npm run test:report && npm run report:publish"
+    "report": "npm run test:report && npm run report:publish",
+    "test:weekly": "cypress run --browser chrome --reporter mochawesome --reporter-options reportDir=cypress/results,overwrite=false,html=false,json=true --spec \"cypress/e2e/**/*.cy.js\"",
+    "test:site": "cypress run --browser chrome --spec \"cypress/e2e/site/*.cy.js\"",
+    "report:summary": "node scripts/regression-summary.js cypress/results/mochawesome-final.json"
   },
   "devDependencies": {
     "cypress": "^15.21.2",
